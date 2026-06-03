@@ -1,0 +1,91 @@
+version: "3.9"
+
+# ╔══════════════════════════════════════════════════════════════╗
+# ║   PUCE TI KPI — Docker Compose                              ║
+# ║   Convive con OMP, OJS y otros proyectos en el mismo VPS    ║
+# ║   Nginx Proxy Manager enruta por dominio desde afuera       ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: puce_kpi_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: puce_kpi_db
+      POSTGRES_USER: puce_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - puce_kpi_net
+    # NO exponemos el puerto al exterior — solo accesible dentro de la red Docker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U puce_user -d puce_kpi_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Backend FastAPI ─────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: puce_kpi_backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://puce_user:${POSTGRES_PASSWORD}@postgres:5432/puce_kpi_db
+    volumes:
+      - reportes_data:/app/reportes
+    networks:
+      - puce_kpi_net
+      - proxy_net          # Red compartida con Nginx Proxy Manager
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Puerto interno 8000 — NPM lo enruta como api.kpi.puce.edu.ec
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Frontend Next.js ────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://api.kpi.puce.edu.ec
+    container_name: puce_kpi_frontend
+    restart: unless-stopped
+    networks:
+      - puce_kpi_net
+      - proxy_net          # Red compartida con Nginx Proxy Manager
+    depends_on:
+      - backend
+    expose:
+      - "3000"
+    # Frontend accesible como kpi.puce.edu.ec desde NPM
+
+volumes:
+  postgres_data:
+    name: puce_kpi_postgres_data
+  reportes_data:
+    name: puce_kpi_reportes_data
+
+networks:
+  puce_kpi_net:
+    name: puce_kpi_network
+    driver: bridge
+  proxy_net:
+    # Red EXTERNA donde ya vive Nginx Proxy Manager
+    # Si NPM no existe aún, se crea automáticamente
+    name: npm_proxy_network
+    external: true

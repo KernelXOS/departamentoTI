@@ -1,0 +1,39 @@
+version: "3.9"
+
+# ── docker-compose.override.yml ──────────────────────────────
+# Se aplica SOLO en desarrollo local (docker compose up)
+# En producción se usa: docker compose -f docker-compose.yml up
+
+services:
+
+  postgres:
+    ports:
+      - "5433:5432"    # Acceso local desde DBeaver/TablePlus
+
+  backend:
+    build:
+      context: ./backend
+    volumes:
+      - ./backend:/app  # Hot reload del código en dev
+    environment:
+      DATABASE_URL: postgresql://puce_user:devpassword@postgres:5432/puce_kpi_db
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"     # Acceso directo en desarrollo
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    volumes:
+      - ./frontend/src:/app/src   # Hot reload frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+
+networks:
+  proxy_net:
+    external: false    # En dev no necesita la red de NPM

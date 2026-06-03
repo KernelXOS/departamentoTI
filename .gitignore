@@ -1,0 +1,49 @@
+# ── Secretos — NUNCA subir al repo ──────────────────────
+.env
+.env.production
+.env.local
+backend/.env
+*.env
+
+# ── Python ───────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+
+# ── Node / Next.js ────────────────────────────────────────
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.npm
+*.tsbuildinfo
+next-env.d.ts
+
+# ── Docker ────────────────────────────────────────────────
+docker-compose.override.yml   # Solo en dev local
+
+# ── Sistema ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+.idea/
+.vscode/
+*.iml
+
+# ── Reportes generados ────────────────────────────────────
+backend/reportes/
+*.pdf
+*.xlsx
+
+# ── Alembic ───────────────────────────────────────────────
+alembic/versions/*.py   # Generados automáticamente
+!alembic/versions/.gitkeep

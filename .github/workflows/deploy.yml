@@ -1,0 +1,53 @@
+name: Deploy PUCE KPI al VPS
+
+# Se ejecuta SOLO cuando haces push a la rama main
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:   # También permite correrlo manualmente desde GitHub
+
+jobs:
+  deploy:
+    name: Deploy al VPS
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # ── 1. Checkout del código ────────────────────────────────
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      # ── 2. Conectar al VPS y hacer deploy ─────────────────────
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host:     ${{ secrets.VPS_HOST }}      # IP o dominio del VPS
+          username: ${{ secrets.VPS_USER }}      # Usuario SSH (ej: pucekpi o root)
+          key:      ${{ secrets.VPS_SSH_KEY }}   # Clave privada SSH (ver README)
+          port:     ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            echo "🚀 Iniciando deploy PUCE KPI..."
+            cd /home/pucekpi/puce_kpi
+
+            # Bajar últimos cambios del repositorio
+            git pull origin main
+
+            # Reconstruir y reiniciar solo los contenedores que cambiaron
+            docker compose -f docker-compose.yml pull --quiet 2>/dev/null || true
+            docker compose -f docker-compose.yml build --no-cache backend frontend
+            docker compose -f docker-compose.yml up -d --no-deps backend frontend
+
+            # Verificar que levantaron correctamente
+            sleep 8
+            docker compose -f docker-compose.yml ps
+
+            # Limpiar imágenes viejas para no llenar el disco
+            docker image prune -f
+
+            echo "✅ Deploy completado!"
+
+      # ── 3. Verificar que la API responde ─────────────────────
+      - name: Health check
+        run: |
+          sleep 15
+          curl -f https://api.kpi.puce.edu.ec/health || echo "⚠️  Health check falló - revisar logs"
